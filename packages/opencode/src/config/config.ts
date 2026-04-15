@@ -1388,7 +1388,14 @@ export namespace Config {
               if (!response.ok) {
                 throw new Error(`failed to fetch remote config from ${url}: ${response.status}`)
               }
-              const wellknown = (yield* Effect.promise(() => response.json())) as any
+              const text = yield* Effect.promise(() => response.text())
+              const wellknown = yield* Effect.try({
+                try: () => JSON.parse(text),
+                catch: (e) =>
+                  new Error(
+                    `Failed to parse remote JSON config from ${url}. Status: ${response.status}. Body: ${text.slice(0, 500)}`,
+                  ),
+              }) as any
               const remoteConfig = wellknown.config ?? {}
               if (!remoteConfig.$schema) remoteConfig.$schema = "https://opencode.ai/config.json"
               const source = `${url}/.well-known/opencode`
@@ -1529,7 +1536,11 @@ export namespace Config {
           }
 
           if (Flag.OPENCODE_PERMISSION) {
-            result.permission = mergeDeep(result.permission ?? {}, JSON.parse(Flag.OPENCODE_PERMISSION))
+            try {
+              result.permission = mergeDeep(result.permission ?? {}, JSON.parse(Flag.OPENCODE_PERMISSION))
+            } catch (e) {
+              log.warn("failed to parse OPENCODE_PERMISSION", { error: e })
+            }
           }
 
           if (result.tools) {

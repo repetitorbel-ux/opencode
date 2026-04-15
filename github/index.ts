@@ -210,17 +210,23 @@ try {
   }
 } catch (e: any) {
   exitCode = 1
+  console.error("Fatal error during opencode execution:")
   console.error(e)
+  if (e?.stack) {
+    console.error(e.stack)
+  }
   let msg = e
   if (e instanceof $.ShellError) {
     msg = e.stderr.toString()
   } else if (e instanceof Error) {
     msg = e.message
   }
-  await updateComment(`${msg}${footer()}`)
+  try {
+    await updateComment(`**Opencode failed with error:**\n\n\`\`\`\n${msg}\n\`\`\`\n\n${footer()}`)
+  } catch (commentError) {
+    console.error("Failed to update GitHub comment:", commentError)
+  }
   core.setFailed(msg)
-  // Also output the clean error message for the action to capture
-  //core.setOutput("prepare_error", e.message);
 } finally {
   server.close()
   await restoreGitConfig()
@@ -392,12 +398,24 @@ async function getAccessToken() {
   }
 
   if (!response.ok) {
-    const responseJson = (await response.json()) as { error?: string }
-    throw new Error(`App token exchange failed: ${response.status} ${response.statusText} - ${responseJson.error}`)
+    const text = await response.text()
+    let error = "Unknown error"
+    try {
+      const responseJson = JSON.parse(text) as { error?: string }
+      error = responseJson.error || error
+    } catch (e) {
+      error = `Failed to parse error JSON. Body: ${text.slice(0, 500)}`
+    }
+    throw new Error(`App token exchange failed: ${response.status} ${response.statusText} - ${error}`)
   }
 
-  const responseJson = (await response.json()) as { token: string }
-  return responseJson.token
+  const text = await response.text()
+  try {
+    const responseJson = JSON.parse(text) as { token: string }
+    return responseJson.token
+  } catch (e) {
+    throw new Error(`Failed to parse token response JSON. Status: ${response.status}. Body: ${text.slice(0, 500)}`)
+  }
 }
 
 async function createComment() {
@@ -783,7 +801,7 @@ async function assertPermissions() {
 }
 
 async function updateComment(body: string) {
-  if (!commentId) return
+  if (!commentId || !octoRest) return
 
   console.log("Updating comment...")
 

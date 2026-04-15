@@ -1056,15 +1056,24 @@ export const GithubRunCommand = cmd({
               },
             })
 
+        const text = await response.text()
         if (!response.ok) {
-          const responseJson = (await response.json()) as { error?: string }
-          throw new Error(
-            `App token exchange failed: ${response.status} ${response.statusText} - ${responseJson.error}`,
-          )
+          let error = "Unknown error"
+          try {
+            const responseJson = JSON.parse(text) as { error?: string }
+            error = responseJson.error || error
+          } catch (e) {
+            error = `Failed to parse error JSON. Body: ${text.slice(0, 500)}`
+          }
+          throw new Error(`App token exchange failed: ${response.status} ${response.statusText} - ${error}`)
         }
 
-        const responseJson = (await response.json()) as { token: string }
-        return responseJson.token
+        try {
+          const responseJson = JSON.parse(text) as { token: string }
+          return responseJson.token
+        } catch (e) {
+          throw new Error(`Failed to parse token response JSON. Status: ${response.status}. Body: ${text.slice(0, 500)}`)
+        }
       }
 
       async function configureGit(appToken: string) {
@@ -1216,7 +1225,7 @@ export const GithubRunCommand = cmd({
 
         let permission
         try {
-          const response = await octoRest.repos.getCollaboratorPermissionLevel({
+          const response = await octoRest.rest.repos.getCollaboratorPermissionLevel({
             owner,
             repo,
             username: actor!,

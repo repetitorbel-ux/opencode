@@ -230,6 +230,9 @@ try {
   if (formatted === undefined) {
     UI.error("Unexpected error, check log file at " + Log.file() + " for more details" + EOL)
     process.stderr.write(errorMessage(e) + EOL)
+    if (e instanceof Error && e.stack) {
+      process.stderr.write(UI.Style.TEXT_DIM + e.stack + UI.Style.TEXT_NORMAL + EOL)
+    }
   }
   process.exitCode = 1
 } finally {
